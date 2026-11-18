@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -43,11 +42,10 @@ POLICIES = ("fixed_rate", "dual_control")
 
 def reference(python: str, upstream: str, name: str, player_index: int) -> list[dict]:
     """Per-episode results of upstream run_test for episodes 0 and 1."""
-    env = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
     out = subprocess.run(
         [python, str(PROBE), "--upstream", upstream, "--kernel-parent", str(auctionnet.KERNEL_PARENT),
          "--player", name, "--player-index", str(player_index), "--episodes", "2", "--jit-optimize", "off"],
-        capture_output=True, text=True, env=env, check=True,
+        capture_output=True, text=True, env=auctionnet.runner_environment(), check=True,
     ).stdout
     line = next(x for x in out.splitlines() if x.startswith("PROBE_RESULT "))
     return json.loads(line[len("PROBE_RESULT "):])["per_episode"]

@@ -158,13 +158,20 @@ def _which(name: str) -> str | None:
     return which(name)
 
 
+def runner_environment() -> dict[str, str]:
+    """Pass local runtime settings shared by the simulation and its reference probe."""
+    names = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT")
+    env = {name: os.environ[name] for name in names if name in os.environ}
+    env.update(OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+    return env
+
+
 class RunnerProcess:
     """One upstream runner subprocess speaking JSON lines."""
 
     def __init__(self, cfg: Mapping[str, Any]) -> None:
         self.cfg = dict(cfg)
         self.stderr = tempfile.NamedTemporaryFile(prefix="bidswarm-auctionnet-", suffix=".log", delete=False)
-        env = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
         self.proc = subprocess.Popen(
             [
                 cfg["python_executable"], str(RUNNER_PATH),
@@ -173,7 +180,7 @@ class RunnerProcess:
                 "--commit-sha", cfg["commit_sha"],
                 "--player-index", str(cfg["player_index"]),
             ],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr, text=True, env=env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr, text=True, env=runner_environment(),
         )
         ready = self._read(float(cfg["startup_timeout_s"]))
         if not ready.get("ready"):

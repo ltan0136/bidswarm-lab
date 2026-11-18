@@ -1,7 +1,7 @@
 """Stand-in for environments/auctionnet_runner.py: same protocol, no upstream code.
 
 Runs the real kernel policy against a tiny synthetic market so the bidswarm-side
-client can be tested without an AuctionNet checkout. ``STUB_MODE`` selects a
+client can be tested without an AuctionNet checkout. A sibling mode file selects a
 failure to simulate: ok (default), policy_error, runner_error, bad_books,
 bad_calls, crash_on_start, not_ready, wrong_budget, exit_after_ready.
 """
@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 
 import numpy as np
 
@@ -26,11 +27,10 @@ def main() -> int:
     sys.path.insert(0, args.kernel_parent)
     from kernel import PolicySpec, make_policy, spec_hash
 
-    mode = os.environ.get("STUB_MODE", "ok")
-    counter_path = os.environ.get("STUB_COUNTER")
-    if counter_path:
-        with open(counter_path, "a") as fh:
-            fh.write("start\n")
+    mode_file = Path(__file__).with_name("mode.txt")
+    mode = mode_file.read_text().strip() if mode_file.exists() else "ok"
+    with Path(__file__).with_name("starts.txt").open("a") as fh:
+        fh.write("start\n")
     if mode == "crash_on_start":
         return 3
     idx = args.player_index
@@ -46,6 +46,10 @@ def main() -> int:
         req = json.loads(line)
         if req["op"] == "shutdown":
             break
+        if req["op"] == "check_test_environment":
+            matches = {key: os.environ.get(key) == expected for key, expected in req["expected"].items()}
+            print(json.dumps(matches), flush=True)
+            continue
         spec = PolicySpec.from_dict(req["spec"])
         assert spec_hash(spec) == req["spec_hash"]
         if mode == "policy_error":

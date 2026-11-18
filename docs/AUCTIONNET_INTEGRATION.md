@@ -161,7 +161,10 @@ export BIDSWARM_AUCTIONNET_REPO=$PWD/AuctionNet BIDSWARM_AUCTIONNET_PYTHON=$PWD/
 5. **线程与进程。** runner 设置 `OMP_NUM_THREADS=1` 与 `torch.set_num_threads(1)`；每个 bidswarm 进程（串行时是主进程，
    并行时是每个 spawn 出来的工作进程）在第一次评估时启动一个 runner，之后复用，模型只加载一次。
 6. **隔离。** 上游只在独立的 Python 3.9 虚拟环境中以子进程运行，启动时检查检出目录确实位于固定 commit；
-   上游打印的内容被重定向到 stderr（写入临时日志，出错时附在异常里），协议只走 stdout。
+   runner 和对照探针只继承本机运行所需的 `PATH`、`HOME`、`LANG`、`LC_ALL`、`LC_CTYPE`、`TMPDIR`、
+   `TEMP`、`TMP` 和 `SYSTEMROOT`（如已设置），并将 OMP、MKL、OpenBLAS 的线程数固定为 1。
+   Python 解释器和上游目录由父进程解析后作为参数传入。父进程的 API 密钥和代理变量不传给这两个子进程；
+   它们仍拥有当前系统账户的文件和网络权限。上游打印的内容重定向到 stderr（写入临时日志，出错时附在异常里），协议只走 stdout。
 
 **场景。** 广告主由 `player_index` 固定（预算、CPA 约束、类别取自上游 `Controller.py` 的表，runner 启动时再核对一次）；
 场景种子对 2^31 取模得到 episode 序号，episode 决定流量。`evaluation/splits.py` 检查同一 replicate 的训练 / 验证 / 测试
