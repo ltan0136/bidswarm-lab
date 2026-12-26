@@ -7,6 +7,7 @@ is exercised by tests/test_auctionnet_integration.py when those are available.
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -36,12 +37,12 @@ def env_cfg(**overrides):
 @pytest.fixture
 def stub(monkeypatch, tmp_path):
     """Point the backend at the stub runner and skip the checkout check."""
-    counter = tmp_path / "starts.txt"
-    monkeypatch.setattr(auctionnet, "RUNNER_PATH", STUB)
+    runner_path = tmp_path / STUB.name
+    shutil.copyfile(STUB, runner_path)
+    monkeypatch.setattr(auctionnet, "RUNNER_PATH", runner_path)
     monkeypatch.setattr(auctionnet, "check_setup", lambda cfg: None)
-    monkeypatch.setenv("STUB_COUNTER", str(counter))
     auctionnet._close_runners()
-    yield counter
+    yield tmp_path
     auctionnet._close_runners()
 
 
@@ -153,12 +154,29 @@ def test_one_runner_per_process_is_reused(stub):
     first = _episode(env, seed=1)[1]
     again = _episode(env, seed=1)[1]
     _episode(env, seed=2)
-    assert stub.read_text().count("start") == 1
+    assert (stub / "starts.txt").read_text().count("start") == 1
     assert {k: v for k, v in first.items() if k != "wall_time_s"} == {k: v for k, v in again.items() if k != "wall_time_s"}
 
 
-def test_policy_error_is_a_failed_episode(stub, monkeypatch):
-    monkeypatch.setenv("STUB_MODE", "policy_error")
+def test_runner_inherits_only_runtime_settings(stub, monkeypatch):
+    monkeypatch.setenv("TMPDIR", str(stub))
+    monkeypatch.setenv("OMP_NUM_THREADS", "8")
+    excluded = ("AWS_ACCESS_KEY_ID", "HTTPS_PROXY", "UNRELATED_SETTING_FOR_TEST")
+    for name in excluded:
+        monkeypatch.setenv(name, "synthetic-test-value")
+
+    runner = auctionnet.RunnerProcess(auctionnet.validate_config(env_cfg()))
+    try:
+        expected = {name: None for name in excluded}
+        expected.update(TMPDIR=str(stub), OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+        matches = runner.request({"op": "check_test_environment", "expected": expected})
+        assert matches == dict.fromkeys(expected, True)
+    finally:
+        runner.close()
+
+
+def test_policy_error_is_a_failed_episode(stub):
+    (stub / "mode.txt").write_text("policy_error")
     _, record = _episode(make_environment(env_cfg()))
     assert record["status"] == "failed" and "PolicyInputError" in record["error"]
     assert record["purpose"] == "auctionnet_online_simulation" and record["score_expected"] is None
@@ -169,8 +187,8 @@ def test_policy_error_is_a_failed_episode(stub, monkeypatch):
     ("bad_books", "kernel books"),
     ("bad_calls", "player bid"),
 ])
-def test_runner_failures_and_broken_invariants_abort(stub, monkeypatch, mode, message):
-    monkeypatch.setenv("STUB_MODE", mode)
+def test_runner_failures_and_broken_invariants_abort(stub, mode, message):
+    (stub / "mode.txt").write_text(mode)
     with pytest.raises(AuctionNetRunnerError, match=message):
         _episode(make_environment(env_cfg()))
 
@@ -180,14 +198,14 @@ def test_runner_failures_and_broken_invariants_abort(stub, monkeypatch, mode, me
     ("not_ready", AuctionNetSetupError, "stub refused"),
     ("wrong_budget", AuctionNetSetupError, "expected advertiser"),
 ])
-def test_runner_start_up_is_checked(stub, monkeypatch, mode, error, message):
-    monkeypatch.setenv("STUB_MODE", mode)
+def test_runner_start_up_is_checked(stub, mode, error, message):
+    (stub / "mode.txt").write_text(mode)
     with pytest.raises(error, match=message):
         _episode(make_environment(env_cfg()))
 
 
-def test_runner_that_dies_mid_run_aborts(stub, monkeypatch):
-    monkeypatch.setenv("STUB_MODE", "exit_after_ready")
+def test_runner_that_dies_mid_run_aborts(stub):
+    (stub / "mode.txt").write_text("exit_after_ready")
     with pytest.raises(AuctionNetRunnerError, match="exited"):
         _episode(make_environment(env_cfg()))
 
