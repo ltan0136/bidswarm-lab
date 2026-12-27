@@ -1,4 +1,8 @@
-# BidSwarm Lab
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
+
+<h1 align="center">
+  <img src="assets/bidswarm-lab-wordmark.png" width="525" alt="BidSwarm Lab — 小章鱼举起两枚竞价筹码">
+</h1>
 
 研究多个"策略研发"搜索者如何通过实验、经验交换、记忆和资源分配，共同改进**同一个广告主**的自动出价策略。
 
