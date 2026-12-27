@@ -175,6 +175,17 @@ def test_runner_inherits_only_runtime_settings(stub, monkeypatch):
         runner.close()
 
 
+def test_missing_reply_times_out_and_stops_runner(stub):
+    runner = auctionnet.RunnerProcess(auctionnet.validate_config(env_cfg()))
+    try:
+        # The stub has already sent its greeting and waits for another request.
+        with pytest.raises(AuctionNetRunnerError, match="did not answer"):
+            runner._read(0.05)
+        assert runner.proc.poll() is not None
+    finally:
+        runner.close()
+
+
 def test_policy_error_is_a_failed_episode(stub):
     (stub / "mode.txt").write_text("policy_error")
     _, record = _episode(make_environment(env_cfg()))

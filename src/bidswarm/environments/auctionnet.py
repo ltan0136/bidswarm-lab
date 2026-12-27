@@ -25,10 +25,10 @@ import atexit
 import json
 import os
 import re
-import select
 import subprocess
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -202,12 +202,18 @@ class RunnerProcess:
 
     def _read(self, timeout_s: float) -> dict[str, Any]:
         assert self.proc.stdout is not None
-        ready, _, _ = select.select([self.proc.stdout], [], [], timeout_s)
-        if not ready:
-            raise AuctionNetRunnerError(
-                f"AuctionNet runner did not answer within {timeout_s:g} s; stderr tail:\n{self._stderr_tail()}"
-            )
-        line = self.proc.stdout.readline()
+        # Windows select() only accepts sockets. Bound the full response line,
+        # including the case where a runner emits a partial line and stalls.
+        with ThreadPoolExecutor(max_workers=1) as reader:
+            response = reader.submit(self.proc.stdout.readline)
+            try:
+                line = response.result(timeout=timeout_s)
+            except TimeoutError as exc:
+                self.proc.kill()
+                self.proc.wait()
+                raise AuctionNetRunnerError(
+                    f"AuctionNet runner did not answer within {timeout_s:g} s; stderr tail:\n{self._stderr_tail()}"
+                ) from exc
         if not line:  # end of output: the runner exited
             try:
                 code = self.proc.wait(timeout=10)

@@ -94,6 +94,12 @@ python3.11 -m venv .venv
 .venv/bin/python scripts/compare_runs.py runs/toy_cooperative_cmaes-<时间戳> runs/toy_cooperative-<时间戳>
 ```
 
+## 在多种市场之间分配策略
+
+每个模式选出策略后，运行 `python scripts/portfolio.py RUN_DIR --max-breach 0.25`。该命令只用验证集，把每个完整投放周期以 10% 为步长随机分配给一种策略。先限制在验证场景均匀分布下的 CPA 超标概率，再最大化最差场景的条件平均分，同分优先总平均分较高、超标概率较低、策略种类较少的方案。CPA 未定义按风险计。没有可行方案时弃权。
+
+预先确定风险上限。完成原有 `evaluate` 后用同样的参数追加 `--audit`，查看冻结组合及各单项在测试集的结果。工具不修改原产物。它按配置对应的预期或实测口径统计，混合的是完整周期的随机分配概率，不混合单次出价，不保证单个周期达标。组合使用所有模式的训练预算之和，不能当作同预算策略参与原显著性比较。toy 数据只验证流程。
+
 ## 产物
 
 每次 `run` 写入独立目录 `runs/<name>-<UTC 时间戳>/`（`runs/` 已在 `.gitignore` 中）：
